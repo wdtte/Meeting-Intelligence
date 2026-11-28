@@ -230,7 +230,7 @@ public struct DataMigration: Sendable {
     }
 }
 
-/// Lifetime lease prevents a second app instance from starting capture or writers.
+/// Exclusive lease held for the app's lifetime or a CLI import.
 public final class LibraryWriterLease {
     private let descriptor: Int32
     public init(base: URL) throws {
@@ -239,7 +239,7 @@ public final class LibraryWriterLease {
         guard descriptor >= 0 else { throw MeetingReadError("FILE_ACCESS_FAILED", "无法锁定资料库。", exitCode: 5) }
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
             close(descriptor)
-            throw MeetingReadError("MIGRATION_BUSY", "另一应用实例正在使用资料库。请关闭另一实例后重试。", exitCode: 6, retryable: true)
+            throw MeetingReadError("MIGRATION_BUSY", "资料库正在被其他进程写入。请退出正在使用资料库的应用或等导入结束后重试。", exitCode: 6, retryable: true)
         }
     }
     deinit { flock(descriptor, LOCK_UN); close(descriptor) }

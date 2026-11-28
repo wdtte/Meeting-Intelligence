@@ -2,7 +2,7 @@
 
 ## Project and license
 
-- Meeting Intelligence is a native macOS app (standard: 26+; Whisper compatibility: 15+) with Swift 6.2+ sources, a read-only `meeting` CLI, and a bundled Rust summary backend.
+- Meeting Intelligence is a native macOS app (standard: 26+; Whisper compatibility: 15+) with Swift 6.2+ sources, a `meeting` CLI for importing and reading meetings, and a bundled Rust summary backend.
 - This project uses the MIT license in `LICENSE`. Preserve its copyright and permission notice when distributing source or binaries; third-party dependencies retain their own licenses.
 - Public GitHub repository: `https://github.com/wdtte/Meeting-Intelligence`. The existing `origin` remote points to GitLab; use the `github` remote explicitly for GitHub pushes.
 - Keep `README.md`, `AGENTS.md`, and `LICENSE` at the root. Put other project Markdown documents under `docs/`. Keep public README instructions in English and Simplified Chinese consistent.
@@ -28,7 +28,7 @@ npm ci --prefix scripts/dmg
 
 - Disk v1/v2 remain readable; new meetings use v2. Only explicit use of a v2 feature migrates old data. Browsing must never migrate or resubmit tasks.
 - Persistence changes must update docs/DATA-FORMAT-COMPATIBILITY.md, synthetic historical fixtures, backup/journal recovery tests and release notes. Verify original-byte backups and commit/restore boundaries before incompatible writes. Never export Keychain secrets or describe metadata backups as full audio backups.
-- CLI output schema is v2 and stays read-only. Keep public DTO/schema fixtures synchronized with imported sources, nullable chunk/session/speaker fields and plan-aware completion.
+- CLI output schema is v2. Only the explicit `meeting import` command writes to the library. It takes the same writer lease as the app and creates a new meeting using the import publication journal. Keep public DTO/schema fixtures synchronized with imported sources, nullable chunk/session/speaker fields and plan-aware completion.
 
 ## Automatic GitHub releases
 

@@ -1,6 +1,6 @@
 # 面向 Agent 的转写读取 CLI 设计
 
-日期：2026-11-15。状态：方案草案，尚未实现。命令暂定 `meeting`。
+2026-11-15 的转写读取设计。当前实现及新增的 `meeting import` 见 [CLI 使用指南](CLI-USAGE.md)。
 
 ## 1. 目标与推荐方案
 
@@ -231,4 +231,4 @@ CLI 路径只初始化只读对象，不触发采集、模型准备、Speech 下
 
 ## v0.3.0 契约更新
 
-CLI 输出 schema_version 为 "2"，同时读取磁盘 v1/v2。source 增加 imported，chunk_id 可空，字幕提供 session_id、speaker_id、speaker_name；元数据提供 origin、transcription_plan 和 cloud_session_count/cloud_completed_session_count。cloudOnly 的 local_status 为 not_requested，local_completion_ratio 为 null；require-complete 按持久化计划校验必要 session。命令保持只读，不导入、不上传、不迁移。名称与应用、摘要、HTML 一致；不输出远程 task ID、Key 标识或私有 URL。以 meeting schema 为准，迁移规则参见 DATA-FORMAT-COMPATIBILITY.md。
+CLI 输出 schema_version 为 "2"，同时读取磁盘 v1/v2。source 增加 imported，chunk_id 可空，字幕提供 session_id、speaker_id、speaker_name；元数据提供 origin、transcription_plan 和 cloud_session_count/cloud_completed_session_count。cloudOnly 的 local_status 为 not_requested，local_completion_ratio 为 null；require-complete 按持久化计划校验必要 session。名称与应用、摘要、HTML 一致；不输出远程 task ID、Key 标识或私有 URL。以 meeting schema 为准，迁移规则参见 DATA-FORMAT-COMPATIBILITY.md。

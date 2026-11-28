@@ -53,6 +53,7 @@ struct CLICommand {
                   options: [.init("format", "导出文件格式；stdout 仍为 JSON。", default: "json", choices: ["json", "markdown"]),
                             .init("output", "导出目标路径（必填）；父目录必须存在。"), .init("overwrite", "boolean", "显式原子替换已有导出文件。", default: false),
                             .init("require-complete", "boolean", "要求转写全部完成。", default: false)]),
+            .init(name: "import", summary: "离线导入 WAV、M4A、MP3 或本应用导出的 HTML。", positional: "<path>", options: []),
             .init(name: "schema", summary: "获取命令参数及响应 JSON Schema。", positional: "[command]", options: []),
             .init(name: "doctor", summary: "只读检查配置、音频和转写目录；不输出转写正文。", positional: nil, options: [])
         ]
@@ -160,7 +161,7 @@ struct CLIArguments {
             }.joined(separator: "\n") + "\n"
         }
         return """
-        meeting 1.0.0 — 只读会议转写 CLI（macOS \(LocalTranscriber.minimumSystemVersion)+）
+        meeting 1.0.0 — 会议资料库 CLI（macOS \(LocalTranscriber.minimumSystemVersion)+）
         Usage: meeting <command> [options]
 
         \(CLICommand.all.map { "  \($0.name.padding(toLength: 12, withPad: " ", startingAt: 0))\($0.summary)" }.joined(separator: "\n"))

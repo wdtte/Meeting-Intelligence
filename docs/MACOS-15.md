@@ -1,6 +1,6 @@
 # macOS 15 compatibility edition
 
-Two build editions share the same application identity, storage locations, schema version 1, cloud transcription, summaries, and read-only CLI. Compatibility support requires a compatibility package; existing published releases do not gain macOS 15 support automatically.
+Both build editions share the application identity, storage locations, v1/v2 format compatibility, cloud transcription, summaries, and the `meeting` CLI. Compatibility support requires a compatibility package; existing published releases do not gain macOS 15 support automatically.
 
 | Edition | Minimum system | Local engine | Bundled model |
 | --- | --- | --- | --- |

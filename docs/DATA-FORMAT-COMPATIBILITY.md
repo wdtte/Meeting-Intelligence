@@ -12,7 +12,7 @@ App versions and build numbers are independent of disk formats. v0.2.6 writes di
 | Cloud progress | runID, configuration, jobs, status | absent sessions/history means legacy-only; old jobs retain checkpoints and usage |
 | Storage settings | audioDirectory, transcriptDirectory | absent audioHistoryDirectories defaults to saved audioDirectory; unversioned settings are legacy; explicit v1 accepted, invalid/future versions rejected |
 
-Malformed enums/types fail decoding. Raw schema preflight runs before recovery writes. Future versions, corrupt JSON and access errors preserve original files. Known objects retain unknown JSON fields on ordinary metadata saves; removed array elements and job/override entries stay removed. The CLI reads only and uses the same version checks.
+Malformed enums/types fail decoding. Raw schema preflight runs before recovery writes. Future versions, corrupt JSON and access errors preserve original files. Known objects retain unknown JSON fields on ordinary metadata saves; removed array elements and job/override entries stay removed. The CLI uses the same version checks when reading the library.
 
 ## On-demand v1 to v2 migration
 
@@ -25,6 +25,8 @@ Settings provides Open migration backups and Restore metadata backup. Restore ve
 ## Import publication
 
 Single-file import uses private .import-<UUID> staging under the chosen audio root. One continuous resampler produces 16 kHz mono PCM split into frame-accurate chunks without capture gain. Manifest and pending transcript form the publication journal. Transcript writes occur on their target volume before a same-volume directory rename publishes the meeting. Startup discards unpublished staging with a re-import notice and finishes pending transcripts for published meetings. Cancellation removes only this import's staging. Source paths are not persisted.
+
+`meeting import` holds the app's library writer lease until publication finishes. It uses the library's current audio and transcript directories and creates fresh v2 records. For WAV, M4A and MP3, the initial transcript has status `not_requested`, plan `localThenCloud`, no cloud configuration, and automatic summary disabled. The app can open and play the result, and the user can start transcription manually. HTML imports use the snapshot semantics below. An incomplete migration blocks CLI imports until the app recovers it.
 
 ### HTML snapshot import (v0.3.1)
 
@@ -40,4 +42,4 @@ CLI envelopes advertise schema_version "2" even for disk v1. Segments add nullab
 
 ## Verification
 
-AudioImportSafetyTests.swift and existing CLI suites cover v1 fingerprints/unknown fields, v2 round trips, corrupt/future isolation, original-byte backups, interrupted commit replay, conflicting restore, damaged backups, writer ownership, import cancellation and local-model independence. Tests use synthetic audio, temporary directories and mock providers, with no real library or paid requests. Live Keychain dialogs and real speaker accuracy require separate manual evaluation.
+AudioImportSafetyTests.swift and the CLI suites cover v1 fingerprints/unknown fields, v2 round trips, corrupt/future isolation, original-byte backups, interrupted commit replay, conflicting restore, damaged backups, writer ownership, import cancellation and local-model independence. CLI import tests verify that v1 files retain their original bytes, an occupied library rejects imports, and a transcript destination failure leaves no published meeting or staged audio. Tests use synthetic audio, temporary directories and mock providers, with no real library or paid requests. Live Keychain dialogs and real speaker accuracy require separate manual evaluation.

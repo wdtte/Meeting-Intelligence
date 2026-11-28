@@ -141,19 +141,22 @@ public enum AudioImporter {
         guard file.processingFormat.channelCount > 0 else { throw MeetingError.message("文件没有音频声道。") }
         return AudioImportPreview(fileName: url.lastPathComponent, duration: duration, format: url.pathExtension.lowercased())
     }
-    public static func run(url: URL, store: RecordingStore, transcriptDirectory: URL, configuration: CloudTranscriptionConfiguration, locale: String, automaticSummary: Bool, progress: @escaping @Sendable (Double) async -> Void = { _ in }) async throws -> Recording {
+    public static func run(url: URL, store: RecordingStore, transcriptDirectory: URL, configuration: CloudTranscriptionConfiguration? = nil, locale: String, automaticSummary: Bool = false, progress: @escaping @Sendable (Double) async -> Void = { _ in }) async throws -> Recording {
         let task = Task.detached(priority: .utility) {
             try await perform(url: url, store: store, transcriptDirectory: transcriptDirectory, configuration: configuration, locale: locale, automaticSummary: automaticSummary, progress: progress)
         }
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
-    private static func perform(url: URL, store: RecordingStore, transcriptDirectory: URL, configuration: CloudTranscriptionConfiguration, locale: String, automaticSummary: Bool, progress: @escaping @Sendable (Double) async -> Void) async throws -> Recording {
+    private static func perform(url: URL, store: RecordingStore, transcriptDirectory: URL, configuration: CloudTranscriptionConfiguration?, locale: String, automaticSummary: Bool, progress: @escaping @Sendable (Double) async -> Void) async throws -> Recording {
         let preview = try inspect(url)
-        try configuration.validate(); try CloudAudioLimits.validate(duration: preview.duration, diarization: configuration.diarizationEnabled == true)
+        try configuration?.validate()
+        try CloudAudioLimits.validate(duration: preview.duration, diarization: configuration?.diarizationEnabled == true)
         try validateCapacity(store: store, duration: preview.duration)
-        var config = configuration; config.strategy = .sourceSessions
+        var config = configuration; config?.strategy = .sourceSessions
         var recording = Recording(title: url.deletingPathExtension().lastPathComponent, applicationName: "导入音频", bundleIdentifier: "")
-        recording.origin = .imported; recording.transcriptionPlan = .cloudOnly; recording.cloudTranscription = config
+        recording.origin = .imported
+        recording.transcriptionPlan = config == nil ? .localThenCloud : .cloudOnly
+        recording.cloudTranscription = config
         recording.transcriptionLocale = locale; recording.automaticSummary = automaticSummary
         recording.transcriptPath = transcriptDirectory.appendingPathComponent("\(recording.id).json").path
         let stage = store.root.appendingPathComponent(".import-\(recording.id)", isDirectory: true)
@@ -163,7 +166,7 @@ public enum AudioImporter {
         recording.status = .completed; recording.endedAt = Date()
         recording.importMetadata = AudioImportMetadata(originalFileName: preview.fileName, importedAt: recording.startedAt, format: preview.format, duration: recording.duration)
         var document = TranscriptDocument(recordingID: recording.id, locale: locale); document.status = "not_requested"
-        document.cloud = CloudTranscriptionProgress(configuration: config)
+        document.cloud = config.map { CloudTranscriptionProgress(configuration: $0) }
         try publish(recording: recording, document: document, stage: stage, store: store)
         return recording
     }

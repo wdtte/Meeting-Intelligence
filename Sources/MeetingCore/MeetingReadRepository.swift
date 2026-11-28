@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Errors in the agent-facing read contract. No reader uses the application's recovery stores.
+/// Errors in the agent-facing CLI and read repository contract.
 public struct MeetingReadError: Error, LocalizedError, Sendable {
     public let code: String
     public let message: String
@@ -109,23 +109,10 @@ public struct MeetingReadRepository: Sendable {
 
     public init(base: URL) throws {
         self.base = base.standardizedFileURL.resolvingSymlinksInPath()
-        try DataMigration.assertReadable(base: self.base)
-        let config = self.base.appendingPathComponent("settings.json")
-        let bytes = try Self.read(config, optional: true)
-        settingsBytes = bytes; settingsPresent = bytes != nil
-        if let bytes {
-            try StorageSettingsStore.checkVersion(bytes)
-            do { settings = try JSONDecoder().decode(StorageSettings.self, from: bytes) }
-            catch { throw MeetingReadError("INVALID_SETTINGS", "无法解析配置：\(config.path)") }
-            guard settings.audioDirectory.isFileURL, settings.transcriptDirectory.isFileURL,
-                  settings.audioHistoryDirectories.allSatisfy(\.isFileURL) else {
-                throw MeetingReadError("INVALID_SETTINGS", "保存目录必须是本地文件路径。")
-            }
-        } else {
-            settings = .defaults(base: self.base)
-            guard try Self.isDirectory(settings.audioDirectory) else {
-                throw MeetingReadError("DATA_ROOT_NOT_FOUND", "未找到数据目录；请指定 --data-dir 或 MEETING_DATA_DIR（包含 settings.json 的目录）。", exitCode: 3)
-            }
+        (settings, settingsBytes) = try Self.readSettings(base: self.base)
+        settingsPresent = settingsBytes != nil
+        if !settingsPresent, try !Self.isDirectory(settings.audioDirectory) {
+            throw MeetingReadError("DATA_ROOT_NOT_FOUND", "未找到数据目录；请指定 --data-dir 或 MEETING_DATA_DIR（包含 settings.json 的目录）。", exitCode: 3)
         }
         var seen = Set<String>()
         audioRoots = ([settings.audioDirectory] + settings.audioHistoryDirectories).compactMap {
@@ -136,6 +123,25 @@ public struct MeetingReadRepository: Sendable {
 
     public static var defaultBase: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Meeting Intelligence", isDirectory: true)
+    }
+
+    public static func storageSettings(base: URL) throws -> StorageSettings {
+        try readSettings(base: base).settings
+    }
+
+    private static func readSettings(base: URL) throws -> (settings: StorageSettings, bytes: Data?) {
+        try DataMigration.assertReadable(base: base)
+        let config = base.appendingPathComponent("settings.json")
+        guard let bytes = try read(config, optional: true) else { return (.defaults(base: base), nil) }
+        try StorageSettingsStore.checkVersion(bytes)
+        let settings: StorageSettings
+        do { settings = try JSONDecoder().decode(StorageSettings.self, from: bytes) }
+        catch { throw MeetingReadError("INVALID_SETTINGS", "无法解析配置：\(config.path)") }
+        guard settings.audioDirectory.isFileURL, settings.transcriptDirectory.isFileURL,
+              settings.audioHistoryDirectories.allSatisfy(\.isFileURL) else {
+            throw MeetingReadError("INVALID_SETTINGS", "保存目录必须是本地文件路径。")
+        }
+        return (settings, bytes)
     }
 
     public func catalog() throws -> MeetingReadCatalog {

@@ -8,7 +8,7 @@ struct CLIExecution {
 }
 
 enum MeetingCLI {
-    static func run(_ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment) -> CLIExecution {
+    static func run(_ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment) async -> CLIExecution {
         do {
             let args = try CLIArguments(arguments)
             if args.flags.contains("version") { return .init(stdout: Data("meeting 1.0.0\n".utf8), stderr: "", exitCode: 0) }
@@ -20,13 +20,19 @@ enum MeetingCLI {
                 guard args.positionals.count <= 1 else { throw MeetingQuery.argumentError("schema 只接受一个可选命令名。") }
                 result = try CLISchema.response(command: args.positionals.first)
             } else {
-                // Each retry starts with fresh settings and a fresh catalog. No hidden session or cache.
-                var response: [String: Any]?
-                for attempt in 0..<3 {
-                    do { response = try execute(args, environment: environment); break }
-                    catch let error as MeetingReadError where error.code == "DATA_CHANGING" && attempt < 2 { continue }
+                let path = args.values["data-dir"] ?? environment["MEETING_DATA_DIR"]
+                let base = path.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? MeetingReadRepository.defaultBase
+                if args.command == "import" {
+                    result = try await importFile(args, base: base)
+                } else {
+                    // Each retry starts with fresh settings and a fresh catalog. No hidden session or cache.
+                    var response: [String: Any]?
+                    for attempt in 0..<3 {
+                        do { response = try execute(args, base: base); break }
+                        catch let error as MeetingReadError where error.code == "DATA_CHANGING" && attempt < 2 { continue }
+                    }
+                    result = response!
                 }
-                result = response!
             }
             let bytes = args.format == "text" && args.command != "export"
                 ? Data((text(result) + "\n").utf8)
@@ -40,7 +46,50 @@ enum MeetingCLI {
         }
     }
 
-    private static func execute(_ args: CLIArguments, environment: [String: String]) throws -> [String: Any] {
+    private static func importFile(_ args: CLIArguments, base: URL) async throws -> [String: Any] {
+        guard args.positionals.count == 1, !args.positionals[0].isEmpty else {
+            throw MeetingQuery.argumentError("import 需要一个文件路径。")
+        }
+        let source = URL(fileURLWithPath: args.positionals[0])
+        do {
+            let values = try source.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey])
+            guard values.isRegularFile == true else {
+                throw MeetingQuery.argumentError("import 需要一个普通文件。")
+            }
+        } catch let error as MeetingReadError { throw error }
+        catch let error as NSError where error.domain == NSCocoaErrorDomain &&
+            [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(error.code) {
+            throw MeetingReadError("FILE_NOT_FOUND", "未找到导入文件：\(source.path)", exitCode: 3)
+        } catch {
+            throw MeetingReadError("FILE_ACCESS_FAILED", "无法访问导入文件：\(source.path)", exitCode: 5)
+        }
+
+        do {
+            let base = base.standardizedFileURL.resolvingSymlinksInPath()
+            let lease = try LibraryWriterLease(base: base)
+            defer { withExtendedLifetime(lease) {} }
+            let settings = try MeetingReadRepository.storageSettings(base: base)
+            let store = try RecordingStore(root: settings.audioDirectory)
+            let isHTML = MeetingHTMLImporter.accepts(source)
+            let recording: Recording
+            if isHTML {
+                recording = try await MeetingHTMLImporter.run(url: source, store: store, transcriptDirectory: settings.transcriptDirectory)
+            } else {
+                recording = try await AudioImporter.run(url: source, store: store, transcriptDirectory: settings.transcriptDirectory, locale: "zh-CN")
+            }
+            return AgentTranscriptExport.envelope(data: [
+                "meeting_id": recording.id.uuidString, "title": recording.title,
+                "duration": recording.duration, "source_format": isHTML ? "html" : source.pathExtension.lowercased()
+            ])
+        } catch let error as MeetingReadError { throw error }
+        catch let error as MeetingError {
+            throw MeetingReadError("IMPORT_FAILED", error.localizedDescription)
+        } catch {
+            throw MeetingReadError("FILE_ACCESS_FAILED", "无法保存导入数据：\(error.localizedDescription)", exitCode: 5)
+        }
+    }
+
+    private static func execute(_ args: CLIArguments, base: URL) throws -> [String: Any] {
         let command = args.command!
         // Validate parameters before touching disk; a typo is always an argument error.
         switch command {
@@ -69,8 +118,7 @@ enum MeetingCLI {
             let snapshot = try MeetingReadRepository.standalone(file: URL(fileURLWithPath: file))
             return try transcript(snapshot, args: args)
         }
-        let path = args.values["data-dir"] ?? environment["MEETING_DATA_DIR"]
-        let repository = try MeetingReadRepository(base: path.map { URL(fileURLWithPath: $0) } ?? MeetingReadRepository.defaultBase)
+        let repository = try MeetingReadRepository(base: base)
         switch command {
         case "list", "search": return try collection(repository, args: args)
         case "show":

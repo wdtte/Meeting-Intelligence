@@ -1,6 +1,6 @@
-# Agent 转写读取 CLI
+# 会议导入与转写读取 CLI
 
-`meeting` 在 macOS 26+ 上直接读取应用保存的 JSON；应用可以关闭。不需要模型 Key、登录、后台服务或网络。CLI 不恢复录音、不触发转写，不写入源数据。当前实现与 `CLI-DESIGN.md` 的首版接口对应，使用固定命令薄解析器，未引入第三方包。
+`meeting` 可离线导入文件和读取会议，无需模型 Key、登录或后台服务。标准版要求 macOS 26+，Whisper 兼容版要求 macOS 15+。
 
 ## 开发与安装
 
@@ -25,7 +25,23 @@ meeting --data-dir '/path/to/app-data' list --pretty
 MEETING_DATA_DIR='/path/to/app-data' meeting list
 ```
 
-当前和历史音频目录按真实路径去重；转写优先读取会议清单保存的实际路径，只有未保存路径时才使用当前字幕目录。保存路径失效不会寻找另一份同名文件替代。重复 ID 的清单字节完全相同时合并，不同时报冲突。配置损坏不会静默回退。首次运行找不到应用数据时返回 `DATA_ROOT_NOT_FOUND`，不会创建目录。
+当前和历史音频目录按真实路径去重；转写优先读取会议清单保存的实际路径，只有未保存路径时才使用当前字幕目录。保存路径失效不会寻找另一份同名文件替代。重复 ID 的清单字节完全相同时合并，不同时报冲突。配置损坏不会静默回退。读取命令找不到应用数据时返回 `DATA_ROOT_NOT_FOUND`。
+
+## 导入音频和 HTML
+
+```sh
+meeting import './会议录音.wav'
+meeting import './导出的会议.html'
+meeting --data-dir '/path/to/app-data' import './会议录音.mp3'
+meeting schema import
+```
+
+向应用的资料库导入前，先退出应用。命令一次处理一个文件，按资料库的当前设置保存音频和转写。空资料库使用默认的 `Recordings` 和 `Transcripts` 子目录。每次成功导入会创建一个新会议，返回 `data.meeting_id`、标题、音频时长（秒）和 `source_format`。可用返回的 UUID 执行 `meeting show`。
+
+- **WAV、M4A、MP3**。导入后可在应用播放，并手动发起本地或云端转写。新记录的字幕语言默认是 `zh-CN`，转写状态为 `not_requested`。
+- **Meeting Intelligence 导出的 HTML 或 HTM**。恢复可用的内嵌音频、字幕、发言人和摘要。纯转写 HTML 也可导入，返回的音频时长为 0。部分转写仍显示为部分结果。
+
+导入保留原文件，每次导入独立保存音频。遇到 `MIGRATION_BUSY` 时，等占用资料库的应用退出或其它导入完成后重试。进程意外中断留下的导入暂存由应用下次启动时恢复或清理。
 
 ## 找到会议并读取
 
@@ -98,9 +114,9 @@ meeting doctor
 | 0 | 成功，包括无匹配或有警告的部分结果 |
 | 2 | 参数、Cursor 或输出预算错误 |
 | 3 | 数据目录、会议或转写不存在 |
-| 4 | 数据损坏、未知版本、ID 不匹配或重复冲突 |
+| 4 | 数据损坏、导入格式无效、未知版本、ID 不匹配或重复冲突 |
 | 5 | 文件/目录访问、目标已存在或源文件覆盖保护 |
-| 6 | revision 变化或数据正在更新；可重试 |
+| 6 | revision 变化、数据正在更新或资料库被占用；可重试 |
 | 7 | 不满足 `--require-complete` |
 | 1 | 其它错误 |
 
@@ -128,9 +144,9 @@ meeting doctor
 
 ### 会议摘要
 
-`show`、列表和转写响应的 `summary_status` 为摘要状态（未生成时为 `null`，过期时为 `stale`）；不影响原有 `content_state` 转写完整性含义。`export` 的 JSON 快照新增 `summary`，包含 `text`、`model`、`provider`、`generated_at`；无有效摘要时为 `null`。Markdown 导出在字幕前包含会议摘要，失败、中断或过期时写明摘要状态。正文按文本转义，不执行模型返回的 HTML。CLI 保持只读，不联网、不读取模型 Key，也不触发摘要生成。
+`show`、列表和转写响应的 `summary_status` 为摘要状态（未生成时为 `null`，过期时为 `stale`）；不影响原有 `content_state` 转写完整性含义。`export` 的 JSON 快照包含 `summary`，其中包括 `text`、`model`、`provider`、`generated_at`；无有效摘要时为 `null`。Markdown 导出在字幕前包含会议摘要，失败、中断或过期时写明摘要状态。正文按文本转义，不执行模型返回的 HTML。
 
 
 ## v0.3.0 契约更新
 
-CLI 输出 schema_version 为 "2"，同时读取磁盘 v1/v2。source 增加 imported，chunk_id 可空，字幕提供 session_id、speaker_id、speaker_name；元数据提供 origin、transcription_plan 和 cloud_session_count/cloud_completed_session_count。cloudOnly 的 local_status 为 not_requested，local_completion_ratio 为 null；require-complete 按持久化计划校验必要 session。命令保持只读，不导入、不上传、不迁移。名称与应用、摘要、HTML 一致；不输出远程 task ID、Key 标识或私有 URL。以 meeting schema 为准，迁移规则参见 DATA-FORMAT-COMPATIBILITY.md。
+CLI 输出 schema_version 为 "2"，同时读取磁盘 v1/v2。source 增加 imported，chunk_id 可空，字幕提供 session_id、speaker_id、speaker_name；元数据提供 origin、transcription_plan 和 cloud_session_count/cloud_completed_session_count。cloudOnly 的 local_status 为 not_requested，local_completion_ratio 为 null；require-complete 按持久化计划校验必要 session。名称与应用、摘要、HTML 一致；不输出远程 task ID、Key 标识或私有 URL。以 meeting schema 为准，迁移规则参见 DATA-FORMAT-COMPATIBILITY.md。

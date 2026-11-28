@@ -64,6 +64,9 @@ enum CLISchema {
         case "export":
             data = object(["meeting_id": string(format: "uuid"), "revision": string(), "output": string(),
                            "format": ["enum": ["json", "markdown"]], "bytes": integer, "exported_at": string(format: "date-time")])
+        case "import":
+            data = object(["meeting_id": string(format: "uuid"), "title": string(), "duration": number,
+                           "source_format": ["type": "string", "enum": ["wav", "m4a", "mp3", "html"]]])
         case "doctor":
             data = object(["data_dir": string(), "settings_present": boolean,
                            "directories": array(object(["path": string(), "readable": boolean, "kind": ["enum": ["audio", "transcript"]]])),
@@ -95,6 +98,7 @@ enum CLISchema {
             if command.name != "transcript" { required.append("id") }
         }
         if command.name == "search" { properties["query"] = ["type": "string", "minLength": 1]; required.append("query") }
+        if command.name == "import" { properties["path"] = ["type": "string", "minLength": 1]; required.append("path") }
         if command.name == "schema" { properties["command"] = ["type": "string", "enum": CLICommand.all.map(\.name)] }
         if command.name == "export" { required.append("output") }
         var parameters = object(properties, required: required)
