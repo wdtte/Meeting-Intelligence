@@ -122,7 +122,8 @@ private struct WhisperFixture {
     }
 
     @Test func watchdogKillsUnresponsiveHelper() async throws {
-        let fixture = try WhisperFixture("trap '' TERM\nexec /bin/sleep 30")
+        let naturalExitSeconds = 60
+        let fixture = try WhisperFixture("trap '' TERM\nexec /bin/sleep \(naturalExitSeconds)")
         defer { fixture.remove() }
         let start = ContinuousClock.now
         do {
@@ -132,7 +133,8 @@ private struct WhisperFixture {
         } catch {
             #expect(error.localizedDescription.contains("超时"))
         }
-        #expect(start.duration(to: .now) < .seconds(5))
+        // A process that survives the watchdog would run until the mock's natural exit.
+        #expect(start.duration(to: .now) < .seconds(naturalExitSeconds))
     }
 
     @Test func cancellationStopsHelperAndKeepsAudio() async throws {

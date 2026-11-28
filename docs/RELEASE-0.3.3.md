@@ -1,4 +1,4 @@
-# v0.3.2 — Import meetings from the CLI / 命令行导入会议
+# v0.3.3 — Import meetings from the CLI / 命令行导入会议
 
 ## Changes / 更新
 
